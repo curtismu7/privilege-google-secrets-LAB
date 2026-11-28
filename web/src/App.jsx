@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import TopMenu from "./top-menu/TopMenu.jsx";
-import Banner from "./components/Banner.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import HubState from "./components/HubState.jsx";
 import GatewayCards from "./components/GatewayCards.jsx";
 import WhyBetter from "./components/WhyBetter.jsx";
@@ -8,6 +8,12 @@ import DiagramTab from "./components/DiagramTab.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import { workspaceId } from "./workspace";
+
+// The Real-or-mock modal (shared/mode-modal): what the old simulation banner said, in two short lines.
+export const MODE_LINES = {
+  mock: "Everything here is simulated in-process: a mock Hubs gateway, custodian and Google Secret Manager, with no tenant and no outbound network. The one released secret is MOCK-issued and labelled.",
+  real: "The hub-state section shows the owner's actual Privilege Secrets Hub state (a redacted console-API snapshot). The MCP broker cards stay a simulation: no live Hubs gateway, custodian or Google Secret Manager is contacted.",
+};
 
 const TABS = [
   { id: "gateway", label: "Gateway" },
@@ -103,7 +109,7 @@ export default function App() {
         </TopMenu>
       </header>
       <main className="page">
-        <Banner story={story} mode={info?.mode} />
+        <p className="intro" data-testid="intro">{story.intro}</p>
         <p className="keys">Workspace {workspaceId()} · everything simulated · no tenant, no outbound network</p>
         {tab === "gateway" && (
           <section data-testid="tab-gateway">
@@ -135,6 +141,7 @@ export default function App() {
           </section>
         )}
       </main>
+      <ModeModal mode={info?.mode} lines={MODE_LINES} storageKey="pgs-mode" />
     </div>
   );
 }

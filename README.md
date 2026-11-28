@@ -27,7 +27,7 @@ Catalog id: to be assigned by the owner.
 - Docker (OrbStack): `HOST_PORT=7827 docker compose up --build -d`, published on `127.0.0.1` only.
 - Through the shared lab-proxy: `https://local.ping-devops.com:8443/privilege-google-secrets/` once the route is registered.
 - Tests: `npm ci && npm test` (server, web and packaging). Preflight: `npm run doctor`. Reset: `npm run reset`.
-- **No live mode.** This lab contacts no gateway and no Google API in any mode (the netguard refuses every non-loopback socket). `PGS_MODE_REAL=1` in the lab's own `.env` only enables the rule-19 Real switch, and the page keeps its simulation banner. Real mode against the owner's existing Privilege gateway is owner-configured via `.env`, not shipped. `MODE` in `.env` forces the start mode; the header toggle (`POST /api/mode`, exactly `{source:"mock"|"real"}`, 409 with the reason) switches at runtime.
+- **No live mode.** This lab contacts no gateway and no Google API in any mode (the netguard refuses every non-loopback socket). `PGS_MODE_REAL=1` in the lab's own `.env` only enables the rule-19 Real switch, and the page opens on a MOCK or REAL modal (shared `mode-modal`) that says what stays simulated. Real mode against the owner's existing Privilege gateway is owner-configured via `.env`, not shipped. `MODE` in `.env` forces the start mode; the header toggle (`POST /api/mode`, exactly `{source:"mock"|"real"}`, 409 with the reason) switches at runtime.
 
 ## Run from a clone
 
@@ -62,7 +62,7 @@ If the port is taken:
 
 ## Tabs
 
-**Gateway** (the agent card with its MOCK-labelled key and the wrong-key control; the in-scope card, the out-of-scope card and the tools/list card; the released secret through the shared JsonPane; every call in the shared GatewayTrace), **Why not a static key** (the three beats plus the static-key counterfactual, as prose and as JSON), **Diagram** (ReactFlow, movable boxes, Simulate, Reset, speed control: one ask from agent to custodian), **Facts & Talk** (every claim with its measured/UNVERIFIED status, the five scenarios, the talk track). Presenter mode (key `P`) keeps the banner.
+**Gateway** (the agent card with its MOCK-labelled key and the wrong-key control; the in-scope card, the out-of-scope card and the tools/list card; the released secret through the shared JsonPane; every call in the shared GatewayTrace), **Why not a static key** (the three beats plus the static-key counterfactual, as prose and as JSON), **Diagram** (ReactFlow, movable boxes, Simulate, Reset, speed control: one ask from agent to custodian), **Facts & Talk** (every claim with its measured/UNVERIFIED status, the five scenarios, the talk track). Presenter mode (key `P`) keeps the mode badge in the header.
 
 ## Surface
 
