@@ -41,8 +41,20 @@ describe("Real-or-mock modal", () => {
     expect(modal).toHaveAttribute("data-mode", "real");
     expect(modal).toHaveTextContent("REAL");
     expect(modal).toHaveTextContent(MODE_LINES.real);
+    expect(modal).toHaveTextContent(/saved in this lab \(dated on the page\) and not read live/);
     expect(modal).toHaveTextContent(/stay a simulation/);
     expect(modal).toHaveTextContent(/no live Hubs gateway, custodian or Google Secret Manager is contacted/);
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
+    expect(screen.getByTestId("mode-hint")).toHaveTextContent(/only the hub state is a saved console export, everything else simulated/); // the line under the header agrees with the modal
+  });
+
+  it("shows no modal while /api/info is unanswered or failed (it never claims a mode it does not know)", async () => {
+    stubFetch("mock");
+    const ok = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url) => (url === "/api/info" ? { ok: false, status: 500, json: async () => ({}) } : ok(url)));
+    render(<App />);
+    await screen.findByTestId("mode-badge").catch(() => null);
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
   it("the simulation banner is gone, and the intro paragraph is still on the page", async () => {
