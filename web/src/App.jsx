@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import TopMenu from "./top-menu/TopMenu.jsx";
-import Banner from "./components/Banner.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import HubState from "./components/HubState.jsx";
 import GatewayCards from "./components/GatewayCards.jsx";
 import WhyBetter from "./components/WhyBetter.jsx";
@@ -8,6 +8,12 @@ import DiagramTab from "./components/DiagramTab.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import { workspaceId } from "./workspace";
+
+// The Real-or-mock modal (shared/mode-modal): what the old simulation banner said, in two short lines. mode={null} (nothing shown) until /api/info has answered.
+export const MODE_LINES = {
+  mock: "Everything here is simulated in-process: a mock Hubs gateway, custodian and Google Secret Manager, with no tenant and no outbound network. The one released secret is MOCK-issued and labelled.",
+  real: "Only the hub-state section is real data: a redacted console export of the owner's Privilege Secrets Hub, saved in this lab (dated on the page) and not read live. The MCP broker cards stay a simulation: no live Hubs gateway, custodian or Google Secret Manager is contacted, and nothing leaves this machine.",
+};
 
 const TABS = [
   { id: "gateway", label: "Gateway" },
@@ -103,8 +109,8 @@ export default function App() {
         </TopMenu>
       </header>
       <main className="page">
-        <Banner story={story} mode={info?.mode} />
-        <p className="keys">Workspace {workspaceId()} · everything simulated · no tenant, no outbound network</p>
+        <p className="intro" data-testid="intro">{story.intro}</p>
+        <p className="keys" data-testid="mode-hint">Workspace {workspaceId()} · {info?.mode === "real" ? "only the hub state is a saved console export, everything else simulated" : "everything simulated"} · no tenant, no outbound network</p>
         {tab === "gateway" && (
           <section data-testid="tab-gateway">
             <HubState source={info?.source} />
@@ -135,6 +141,7 @@ export default function App() {
           </section>
         )}
       </main>
+      <ModeModal mode={info?.mode ?? null} lines={MODE_LINES} storageKey="pgs-mode" />
     </div>
   );
 }
