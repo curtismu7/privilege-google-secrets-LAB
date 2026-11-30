@@ -2,7 +2,7 @@
 // (the doc says it, we saw consistent evidence) or UNVERIFIED (we never tested it). A doctor check fails
 // on any fact with no status, and on any scenario that does not teach what it says it teaches.
 export const TITLE = 'Privilege Google Secrets Lab';
-export const INTRO = 'An AI agent needs a Google Secret Manager credential. It does not get one: it holds only a Privilege agent access key, and asks the Hubs gateway over MCP for the secret. The gateway\'s policy decides — an in-scope secret is released by the Hubs custodian, an out-of-scope ask is refused with Gateway Policy Denied. This lab simulates the whole broker chain in-process.';
+export const INTRO = 'An AI agent at {{castBrand}} needs a Google Secret Manager credential. It does not get one: it holds only a Privilege agent access key, and asks the Hubs gateway over MCP for the secret. The gateway\'s policy decides — an in-scope secret is released by the Hubs custodian, an out-of-scope ask is refused with Gateway Policy Denied. This lab simulates the whole broker chain in-process.';
 export const BANNER = 'SIMULATION: mock Privilege Hubs gateway, mock custodian and mock Google Secret Manager, all in-process — no tenant, no outbound network. The one released secret is MOCK-issued and labelled (rule 4 exception, shown so the flow is legible). For education.';
 export const REAL_BANNER = 'REAL MODE: the hub-state section shows the owner\'s actual Privilege Secrets Hub tenant state (a redacted console-API export snapshot). The MCP broker cards below stay a simulation in both modes — no live Hubs gateway, custodian or Google Secret Manager is contacted.';
 
@@ -78,8 +78,7 @@ export const TALK_TRACK = [
 
 export const rawStory = () => ({ title: TITLE, intro: INTRO, banner: BANNER, realBanner: REAL_BANNER, products: PRODUCTS, facts: FACTS, scenarios: SCENARIOS, talkTrack: TALK_TRACK });
 
-// The story with the cast filled in. {{cast}} tokens still work (rule 10) even though the text
-// currently uses none; a doctor check fails on any unfilled token if text gains one.
+// The story with the cast filled in. The intro names the brand ({{castBrand}}, rule 10); a doctor check fails on any unfilled token.
 import { fillDeep } from './cast.js';
 export function buildStory(cast) {
   const s = rawStory();

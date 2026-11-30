@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_CAST, DEFAULT_VERTICAL, VERTICALS, loadCast, unfilled, verticalFrom } from '../src/cast.js';
-import { rawStory } from '../src/story.js';
+import { buildStory, rawStory } from '../src/story.js';
 import { post, withServer } from './helpers.js';
 
 // AirGuard Airlines is the default vertical; retail, health and finance stay selectable.
@@ -63,4 +63,23 @@ test('retired-names sweep over the rendered default run: catalog, story, diagram
     for (const [p, text] of Object.entries(seen)) { assert.ok(text.length > 20, p); assert.doesNotMatch(text, RETIRED, p); }
     assert.match(seen['/api/scenarios'], /AirGuard Airlines/);
   });
+});
+
+// The page renders story.intro and nothing else that names the business, so the brand has to be in the intro itself.
+test('the intro on the page names the brand: AirGuard Airlines by default, the chosen pack or saved brand otherwise', async () => {
+  await withServer(async (url) => {
+    const intro = async (q) => (await J(await fetch(`${url}/api/scenarios${q}`))).intro;
+    assert.match(await intro(''), /AirGuard Airlines/);
+    for (const [id, { castBrand }] of Object.entries(VERTICALS)) {
+      const text = await intro(`?vertical=${id}`);
+      assert.ok(text.includes(castBrand), `${id}: ${text}`);
+      assert.deepEqual(unfilled(text, {}), [], id);
+      for (const [other, o] of Object.entries(VERTICALS)) if (other !== id) assert.ok(!text.includes(o.castBrand), `${id} also names ${other}`);
+    }
+  });
+  const long = 'The Very Long Named Airline Of Everywhere';
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pgs-cast-')), 'customer.config.json');
+  fs.writeFileSync(f, JSON.stringify({ cast: { brand: long } }));
+  const cast = loadCast(f);
+  assert.ok(buildStory(cast).intro.includes(cast.castBrand), 'a saved brand reaches the intro');
 });
