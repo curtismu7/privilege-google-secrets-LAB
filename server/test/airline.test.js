@@ -53,10 +53,11 @@ test('a saved customer.config.json still overrides the airline default, and the 
   assert.deepEqual(loadCast(new URL('../../customer.config.example.json', import.meta.url).pathname), DEFAULT_CAST, 'the example reproduces the default');
 });
 
-test('retired-names sweep over the rendered default run: catalog, story, diagram, hub state, why-better and the three gateway calls', async () => {
+test('retired-names sweep over the rendered default run: catalog, story, diagram, hub state, why-better, the three gateway calls, talk track and content pack', async () => {
   await withServer(async (url) => {
     const seen = {};
-    for (const p of ['/api/info', '/api/catalog', '/api/scenarios', '/api/diagram?name=google-secret-broker', '/api/hub-state', '/api/why-better']) seen[p] = await (await fetch(`${url}${p}`)).text();
+    for (const p of ['/api/info', '/api/catalog', '/api/scenarios', '/api/diagram?name=google-secret-broker', '/api/diagram?vertical=airlines&name=google-secret-broker', '/api/hub-state', '/api/why-better']) seen[p] = await (await fetch(`${url}${p}`)).text();
+    for (const f of ['docs/talk-track.md', 'content-pack.json']) seen[f] = fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
     for (const p of ['/api/gateway/tools-list', '/api/gateway/get-google-secret', '/api/gateway/get-billing-secret']) seen[p] = await (await post(url, p, {})).text();
     seen['/api/runs'] = await (await fetch(`${url}/api/runs`)).text();
     for (const [p, text] of Object.entries(seen)) { assert.ok(text.length > 20, p); assert.doesNotMatch(text, RETIRED, p); }
