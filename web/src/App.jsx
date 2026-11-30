@@ -118,7 +118,7 @@ export default function App() {
           </section>
         )}
         {tab === "why" && <section data-testid="tab-why"><WhyBetter why={why} /></section>}
-        {tab === "diagram" && <DiagramTab vertical="retail" resetSignal={resetSignal} />}
+        {tab === "diagram" && <DiagramTab vertical="airlines" resetSignal={resetSignal} />}
         {tab === "facts" && (
           <section data-testid="tab-facts">
             <div className="panel">
