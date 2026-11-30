@@ -13,6 +13,10 @@ Catalog id: to be assigned by the owner.
 - **Mock:** the Hubs gateway, the custodian and the Google Secret Manager are all in-process mocks. No Google API is called; the one released credential is **MOCK-issued and labelled** (rule 4 exception: shown so the flow is legible, never a real credential).
 - **UNVERIFIED:** what the real Hubs gateway says when policy refuses, how the custodian orders a release, and how the product authorizes per secret. Every such claim is labelled UNVERIFIED on the Facts tab.
 
+## Default vertical
+
+The default vertical is **airlines** (AirGuard Airlines, host `airguard`, agent `passenger-chat-agent`). The lab shows no brand text on the page today: the pack feeds the `cast` field of `GET /api/scenarios` and the Diagram tab (`/api/diagram?vertical=airlines`). `retail`, `health` and `finance` stay selectable through the API `vertical` parameter, an unknown id falls back to airlines, and `customer.config.example.json` shows the airline cast.
+
 ## What it teaches
 
 1. **The key is an identity, not a key ring.** The agent access key identifies the agent to the gateway; it opens nothing by itself.
