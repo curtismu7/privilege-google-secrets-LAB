@@ -7,6 +7,7 @@ import WhyBetter from "./components/WhyBetter.jsx";
 import DiagramTab from "./components/DiagramTab.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ShelfLink from "./components/ShelfLink.jsx";
 import { workspaceId } from "./workspace";
 
 // The Real-or-mock modal (shared/mode-modal): what the old simulation banner said, in two short lines. mode={null} (nothing shown) until /api/info has answered.
@@ -105,6 +106,7 @@ export default function App() {
           onReset={reset}
           version={info?.version ? `v${info.version}` : undefined}
         >
+          <ShelfLink />
           <VerifyMark id="privilege-google-secrets" />
         </TopMenu>
       </header>

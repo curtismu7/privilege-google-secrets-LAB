@@ -17,6 +17,15 @@ test('GET /api/health is demo-health/1, GET only, and names this lab', async () 
   });
 });
 
+test('GET /api/shelf answers the Demo Shelf URL from SHELF_URL (trailing slash trimmed), and null when unset', async () => {
+  await withServer(async (url) => {
+    assert.deepEqual(await (await fetch(`${url}/api/shelf`)).json(), { shelfUrl: 'https://shelf.example:8443/demo-shelf' });
+  }, { env: { SHELF_URL: 'https://shelf.example:8443/demo-shelf/' } });
+  await withServer(async (url) => {
+    assert.deepEqual(await (await fetch(`${url}/api/shelf`)).json(), { shelfUrl: null });
+  });
+});
+
 test('GET /api/info: mock by default, simulated always true, real disabled with the honest reason; it names the gateway URL and the agent', async () => {
   await withServer(async (url) => {
     const j = await (await fetch(`${url}/api/info`)).json();
