@@ -9,6 +9,7 @@ import express from 'express';
 import { hostCheck, sameOriginWrites } from './safety.js';
 import { createHealth } from './health.js';
 import { mountShelfRoute } from './shelfLink.js';
+import { mountChat } from './chatRoutes.js';
 import { loadCast, verticalFrom, VERTICALS } from './cast.js';
 import { modeFrom, realAvailableFrom, realProblemFrom } from './config.js';
 import { buildStory, TITLE } from './story.js';
@@ -132,6 +133,10 @@ export function createApp({
     workspaces.resetWorkspace(ws);
     res.json({ reset: 'ok', workspace: ws });
   }));
+  // The chat mounts inside the api router, before its 404: same Host/origin guards, 64 kB body
+  // limit and workspace middleware. Mock only (no live mode exists): the interpreter runs the same
+  // hubs.js calls the gateway cards run, against the same per-workspace runs.
+  mountChat(api, { withWorkspace, workspaces, now });
   api.use((_req, res) => res.status(404).json({ error: 'not_found' }));
   app.use('/api', api);
   // Errors become short JSON. Express's default handler would send an HTML stack trace with absolute file paths.
