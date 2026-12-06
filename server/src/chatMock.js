@@ -53,9 +53,12 @@ export function mockTurn({ message }, deps = {}) {
     return { reply: HELP, ok: false, run: null };
   }
 
-  // The same gateway functions the cards call, with the same defaults the routes fill.
+  // The same gateway functions the cards call, with the same defaults the routes fill. Every
+  // beat records a run the same way the cards' callGateway does (the refusals are the product:
+  // they land in the runs list too).
   if (plan.kind === 'tools') {
     const r = toolsList({ now: deps.now ?? Date.now });
+    deps.record(deps.ws, { action: 'gateway-call', tool: 'tools/list', decision: 'allow' });
     const names = (r.body?.result?.tools ?? TOOLS).map((t) => t.name);
     return {
       ok: true,
@@ -64,15 +67,17 @@ export function mockTurn({ message }, deps = {}) {
     };
   }
   if (plan.kind === 'wrong-key') {
-    const r = getGoogleSecret({ secret: FLIGHT_SECRET, authorization: 'Bearer not-the-registered-key', keyForDisplay: (k) => k, now: deps.now ?? Date.now });
+    const r = getGoogleSecret({ secret: FLIGHT_SECRET, authorization: 'Bearer not-the-registered-key', now: deps.now ?? Date.now });
+    deps.record(deps.ws, { action: 'gateway-call', tool: 'get_google_secret', decision: 'deny' });
     return {
       ok: false,
-      reply: `With a wrong key the gateway refuses before policy: ${r.body?.error?.message ?? 'invalid agent access key'} (HTTP ${r.status}). No secret name is echoed and the key value never appears in any trace.`,
+      reply: `With a wrong key the gateway refuses before policy: ${r.body?.error?.message ?? 'invalid agent access key'} (HTTP ${r.status}). No secret name is echoed and the trace shows only the key's length placeholder.`,
       run: { tool: 'get_google_secret', decision: 'deny', decisions: r.trace.decisions.map((d) => ({ id: d.id, outcome: d.outcome })), recordLine: r.trace.record },
     };
   }
   if (plan.kind === 'billing') {
     const r = getBillingSecret({ authorization: `Bearer ${AGENT.accessKey}`, now: deps.now ?? Date.now });
+    deps.record(deps.ws, { action: 'gateway-call', tool: 'get_google_billing_secret', decision: 'deny' });
     const policy = r.trace.decisions.find((d) => d.id === 'policy');
     return {
       ok: false,

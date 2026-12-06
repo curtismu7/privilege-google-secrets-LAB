@@ -141,8 +141,10 @@ export default function App() {
         <p className="keys" data-testid="mode-hint">Workspace {workspaceId()} · {info?.mode === "real" ? "only the hub state is a saved console export, everything else simulated" : "everything simulated"} · no tenant, no outbound network</p>
         {tab === "agent" && (
           <section data-testid="tab-agent">
-            {/* Rule 31: the chat is the lab's front door — the first thing on the landing tab. */}
-            <ChatPanel mode={info?.mode === "real" ? "real" : "mock"} starters={CHAT_STARTERS} note={CHAT_NOTE} onSend={chatSend} />
+            {/* Rule 31: the chat is the lab's front door — the first thing on the landing tab.
+                The chip stays SIMULATED in Real: this lab has no live data path, the switch only
+                changes which hub-state section shows. */}
+            <ChatPanel mode={info?.mode === "real" ? "real" : "mock"} chip={{ real: "SIMULATED" }} starters={CHAT_STARTERS} note={CHAT_NOTE} onSend={chatSend} />
           </section>
         )}
         {tab === "gateway" && (
