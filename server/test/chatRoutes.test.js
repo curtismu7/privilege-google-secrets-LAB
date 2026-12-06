@@ -52,8 +52,25 @@ test('"What can I call?" runs tools/list and lists the grant', async () => {
   await withServer(async (base) => {
     const j = await (await post(base, { message: 'What can I call?' })).json();
     assert.equal(j.run.tool, 'tools/list');
+    assert.equal(j.run.decision, 'allow', 'the chat holds the registered key: the gateway accepts it');
+    assert.equal(j.run.decisions.find((d) => d.id === 'authenticated').outcome, 'pass');
     assert.ok(j.reply.includes('get_google_secret'));
     assert.ok(j.reply.includes('get_google_billing_secret'));
+    // The run lands in the workspace's runs, like the card's call.
+    const runs = await (await fetch(`${base}/api/runs`, { headers: { 'x-workspace': 'chat-1' } })).json();
+    assert.ok(runs.runs.some((x) => x.tool === 'tools/list' && x.decision === 'allow'));
+  });
+});
+
+test('a wrong-key ask is refused before policy, and no trace carries the raw key', async () => {
+  await withServer(async (base) => {
+    const j = await (await post(base, { message: 'What happens with a wrong key?' })).json();
+    assert.equal(j.run.decision, 'deny');
+    assert.equal(j.run.decisions.find((d) => d.id === 'authenticated').outcome, 'fail');
+    assert.equal(j.run.decisions.find((d) => d.id === 'policy').outcome, 'skipped');
+    assert.ok(!JSON.stringify(j).includes('not-the-registered-key'), 'the attacker key value never appears in the response');
+    const runs = await (await fetch(`${base}/api/runs`, { headers: { 'x-workspace': 'chat-1' } })).json();
+    assert.ok(runs.runs.some((x) => x.tool === 'get_google_secret' && x.decision === 'deny'));
   });
 });
 

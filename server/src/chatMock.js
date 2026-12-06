@@ -57,7 +57,7 @@ export function mockTurn({ message }, deps = {}) {
   // beat records a run the same way the cards' callGateway does (the refusals are the product:
   // they land in the runs list too).
   if (plan.kind === 'tools') {
-    const r = toolsList({ now: deps.now ?? Date.now });
+    const r = toolsList({ authorization: `Bearer ${AGENT.accessKey}`, now: deps.now ?? Date.now });
     deps.record(deps.ws, { action: 'gateway-call', tool: 'tools/list', decision: 'allow' });
     const names = (r.body?.result?.tools ?? TOOLS).map((t) => t.name);
     return {
