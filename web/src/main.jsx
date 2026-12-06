@@ -6,6 +6,7 @@ import "./components/JsonPane.css";
 import "./tokens.css";
 import "./top-menu/top-menu.css";
 import "./components/VerifyMark.css";
+import "./chat-agent/chat-agent.css";
 import "./gateway-trace/gateway-trace.css";
 import "./app.css";
 

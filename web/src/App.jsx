@@ -8,7 +8,8 @@ import DiagramTab from "./components/DiagramTab.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import ShelfLink from "./components/ShelfLink.jsx";
-import { workspaceId } from "./workspace";
+import ChatPanel from "./chat-agent/ChatPanel";
+import { workspaceId, workspaceFetch } from "./workspace";
 
 // The Real-or-mock modal (shared/mode-modal): what the old simulation banner said, in two short lines. mode={null} (nothing shown) until /api/info has answered.
 export const MODE_LINES = {
@@ -17,14 +18,39 @@ export const MODE_LINES = {
 };
 
 const TABS = [
+  { id: "agent", label: "Agent" },
   { id: "gateway", label: "Gateway" },
   { id: "why", label: "Why not a static key" },
   { id: "diagram", label: "Diagram" },
   { id: "facts", label: "Facts & Talk" },
 ];
 
+// The chat panel's session, shared by the chat-agent kit (rule 31). Starters in the visitor's
+// words; the note says what Mock does here (this lab has no live mode at all).
+const CHAT_STARTERS = [
+  "Get the flight-status secret",
+  "Get the billing secret too",
+  "What can I call?",
+  "What happens with a wrong key?",
+];
+const CHAT_NOTE = {
+  mock: "SIMULATED agent holding the lab's mock Privilege agent access key. No model is called: it reads your message and runs the same Hubs gateway call the cards run, then quotes the gateway's own trace decisions.",
+  real: "SIMULATED agent. This lab has no live mode (the Real switch only changes which hub-state section shows), so the chat runs the same mock gateway whatever the toggle says.",
+};
+// The kit's onSend spreads its return into the agent message: adapt the API's { ok, body } to
+// { text, run, error } — an error status renders as a chat error line, never a thrown promise.
+async function chatSend(message) {
+  const r = await workspaceFetch("/api/chat", { method: "POST", body: JSON.stringify({ message }) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) return { error: true, text: body.message || body.error || `The chat failed (HTTP ${r.status}).` };
+  const run = body.run
+    ? { ...body.run, ok: body.run.decision === "allow", headline: body.run.decision === "allow" ? "released" : "refused", detail: body.run.tool }
+    : null;
+  return { text: body.reply ?? "", run };
+}
+
 export default function App() {
-  const [tab, setTab] = useState("gateway");
+  const [tab, setTab] = useState("agent");
   const [story, setStory] = useState(null);
   const [info, setInfo] = useState(null);
   const [why, setWhy] = useState(null);
@@ -113,6 +139,12 @@ export default function App() {
       <main className="page">
         <p className="intro" data-testid="intro">{story.intro}</p>
         <p className="keys" data-testid="mode-hint">Workspace {workspaceId()} · {info?.mode === "real" ? "only the hub state is a saved console export, everything else simulated" : "everything simulated"} · no tenant, no outbound network</p>
+        {tab === "agent" && (
+          <section data-testid="tab-agent">
+            {/* Rule 31: the chat is the lab's front door — the first thing on the landing tab. */}
+            <ChatPanel mode={info?.mode === "real" ? "real" : "mock"} starters={CHAT_STARTERS} note={CHAT_NOTE} onSend={chatSend} />
+          </section>
+        )}
         {tab === "gateway" && (
           <section data-testid="tab-gateway">
             <HubState source={info?.source} />
