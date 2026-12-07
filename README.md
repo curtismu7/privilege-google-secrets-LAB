@@ -15,7 +15,7 @@ Catalog id: to be assigned by the owner.
 
 ## Default vertical
 
-The default vertical is **airlines** (AirGuard Airlines, host `airguard`, agent `passenger-chat-agent`). The lab shows no brand text on the page today: the pack feeds the `cast` field of `GET /api/scenarios` and the Diagram tab (`/api/diagram?vertical=airlines`). `retail`, `health` and `finance` stay selectable through the API `vertical` parameter, an unknown id falls back to airlines, and `customer.config.example.json` shows the airline cast.
+The default vertical is **airlines** (PingAir Airlines, host `pingair`, agent `passenger-chat-agent`), with its name and host read from the copied shared brand package `server/src/brand/airlineBrand.js`. The intro on the page names the airline; the pack also feeds the `cast` field of `GET /api/scenarios` and the Diagram tab (`/api/diagram?vertical=airlines`). `retail`, `health` and `finance` stay selectable through the API `vertical` parameter, an unknown id falls back to airlines, and `customer.config.example.json` shows the airline cast. A saved `cast.brand` still wins: remove that override (and a saved `cast.host` if present) to return to the shared PingAir default.
 
 ## What it teaches
 
