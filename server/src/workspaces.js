@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 // Rule 13: a workspace id keeps one visitor's state apart from another's. Per workspace: the
 // injected incidents, the relabel switch, the recent actions. Bounded in count, size and age.
 export const WORKSPACE_RE = /^[a-z0-9-]{1,40}$/;
@@ -34,7 +36,14 @@ export function createWorkspaces({ max = 500, ttlMs = 60 * 60 * 1000, now = Date
     runs(id) { sweep(); const v = map.get(id); return { workspace: id, runs: v ? v.runs : [] }; },
     record(id, run) {
       const v = this.state(id);
-      v.runs = [...v.runs, { ...run, at: now() }].slice(-MAX_RUNS);
+      v.seq += 1;
+      // New gateway/chat runs receive these fields during exchange construction; keep legacy records compatible.
+      const recorded = { id: run.trace?.runId ?? run.id ?? randomUUID(), ...run, n: v.seq, ...(run.at !== undefined || run.trace?.at !== undefined ? { at: run.at ?? run.trace.at } : {}) };
+      if (recorded.trace) {
+        recorded.trace = { ...recorded.trace, runId: recorded.id, traceparent: recorded.traceparent ?? recorded.trace.traceparent };
+        if (recorded.at !== undefined) recorded.trace.at ??= recorded.at;
+      }
+      v.runs = [...v.runs, recorded].slice(-MAX_RUNS);
       sweep();
       return v.runs;
     },

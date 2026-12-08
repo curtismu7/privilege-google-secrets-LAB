@@ -6,10 +6,11 @@
 // every mode, and meta reports the agent as unconfigured-with-how-to without ever carrying a key.
 import { mockTurn } from './chatMock.js';
 import { AGENT_LIMITS } from './chatAgent.js';
+import { consoleForRun } from './consoleData.js';
 
 const ENV_PREFIX = 'PGS';
 
-export function mountChat(api, { withWorkspace, workspaces, now }) {
+export function mountChat(api, { withWorkspace, workspaces, now, record = (ws, run) => workspaces.record(ws, run), runCorrelation }) {
   api.get('/chat/meta', (_req, res) => {
     res.set('Cache-Control', 'no-store');
     // No live mode exists here: no key can turn a model on. The how-to names the variable (the
@@ -25,9 +26,14 @@ export function mountChat(api, { withWorkspace, workspaces, now }) {
     const out = mockTurn({ message: req.body?.message }, {
       ws,
       now,
-      record: (id, run) => workspaces.record(id, run),
+      record,
+      runCorrelation,
     });
     if (out.error) return res.status(out.error.status).json({ error: out.error.code, message: out.error.message });
-    return res.json({ mode: 'mock', reply: out.reply, ok: out.ok, ...(out.run ? { run: out.run } : {}) });
+    if (!out.run) return res.json({ mode: 'mock', reply: out.reply, ok: out.ok, run: null });
+    // The public result keeps its existing summary; prepared evidence comes only from the persisted,
+    // redacted run (including Real-shaped evidence), never a second raw client-side trace.
+    const latest = workspaces.runs(ws).runs.at(-1);
+    return res.json({ mode: 'mock', reply: out.reply, ok: out.ok, run: { ...out.run, console: consoleForRun(latest) } });
   }));
 }

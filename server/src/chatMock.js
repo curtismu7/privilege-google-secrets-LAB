@@ -52,13 +52,15 @@ export function mockTurn({ message }, deps = {}) {
   if (plan.kind === 'help') {
     return { reply: HELP, ok: false, run: null };
   }
+  const correlation = deps.runCorrelation?.() ?? {};
+  const gatewayNow = deps.now ?? Date.now;
 
   // The same gateway functions the cards call, with the same defaults the routes fill. Every
   // beat records a run the same way the cards' callGateway does (the refusals are the product:
   // they land in the runs list too).
   if (plan.kind === 'tools') {
-    const r = toolsList({ authorization: `Bearer ${AGENT.accessKey}`, now: deps.now ?? Date.now });
-    deps.record(deps.ws, { action: 'gateway-call', tool: 'tools/list', decision: 'allow' });
+    const r = toolsList({ authorization: `Bearer ${AGENT.accessKey}`, now: gatewayNow, ...correlation });
+    deps.record(deps.ws, { action: 'gateway-call', tool: 'tools/list', decision: 'allow', trace: r.trace, at: r.at, id: correlation.id, traceparent: correlation.traceparent });
     const names = (r.body?.result?.tools ?? TOOLS).map((t) => t.name);
     return {
       ok: true,
@@ -67,8 +69,8 @@ export function mockTurn({ message }, deps = {}) {
     };
   }
   if (plan.kind === 'wrong-key') {
-    const r = getGoogleSecret({ secret: FLIGHT_SECRET, authorization: 'Bearer not-the-registered-key', now: deps.now ?? Date.now });
-    deps.record(deps.ws, { action: 'gateway-call', tool: 'get_google_secret', decision: 'deny' });
+    const r = getGoogleSecret({ secret: FLIGHT_SECRET, authorization: 'Bearer not-the-registered-key', now: gatewayNow, ...correlation });
+    deps.record(deps.ws, { action: 'gateway-call', tool: 'get_google_secret', decision: 'deny', trace: r.trace, at: r.at, id: correlation.id, traceparent: correlation.traceparent });
     return {
       ok: false,
       reply: `With a wrong key the gateway refuses before policy: ${r.body?.error?.message ?? 'invalid agent access key'} (HTTP ${r.status}). No secret name is echoed and the trace shows only the key's length placeholder.`,
@@ -76,8 +78,8 @@ export function mockTurn({ message }, deps = {}) {
     };
   }
   if (plan.kind === 'billing') {
-    const r = getBillingSecret({ authorization: `Bearer ${AGENT.accessKey}`, now: deps.now ?? Date.now });
-    deps.record(deps.ws, { action: 'gateway-call', tool: 'get_google_billing_secret', decision: 'deny' });
+    const r = getBillingSecret({ authorization: `Bearer ${AGENT.accessKey}`, now: gatewayNow, ...correlation });
+    deps.record(deps.ws, { action: 'gateway-call', tool: 'get_google_billing_secret', decision: 'deny', trace: r.trace, at: r.at, id: correlation.id, traceparent: correlation.traceparent });
     const policy = r.trace.decisions.find((d) => d.id === 'policy');
     return {
       ok: false,
@@ -86,11 +88,11 @@ export function mockTurn({ message }, deps = {}) {
     };
   }
   // flight (the default ask): the in-scope secret, custodian releases.
-  const r = getGoogleSecret({ secret: secretFrom(trimmed), authorization: `Bearer ${AGENT.accessKey}`, now: deps.now ?? Date.now });
+  const r = getGoogleSecret({ secret: secretFrom(trimmed), authorization: `Bearer ${AGENT.accessKey}`, now: gatewayNow, ...correlation });
   const record = deps.record;
   const policy = r.trace.decisions.find((d) => d.id === 'policy');
   const custodian = r.trace.decisions.find((d) => d.id === 'custodian');
-  record(deps.ws, { action: 'gateway-call', tool: 'get_google_secret', decision: policy?.outcome === 'pass' ? 'allow' : 'deny' });
+  record(deps.ws, { action: 'gateway-call', tool: 'get_google_secret', decision: policy?.outcome === 'pass' ? 'allow' : 'deny', trace: r.trace, at: r.at, id: correlation.id, traceparent: correlation.traceparent });
   if (policy?.outcome !== 'pass') {
     return {
       ok: false,

@@ -6,6 +6,138 @@ import { AGENT, GATEWAY_URL } from '../src/hubs.js';
 
 const J = (r) => r.json();
 
+test('Console data is run-backed, grouped by prompt purpose, isolated by workspace and cleared by reset', async () => {
+  await withServer(async (url) => {
+    const read = async (ws = 'console-a') => {
+      const r = await fetch(`${url}/api/console-data`, { headers: { 'x-workspace': ws } });
+      assert.equal(r.status, 200); assert.equal(r.headers.get('cache-control'), 'no-store');
+      return r.json();
+    };
+    const empty = await read();
+    assert.deepEqual(empty.hops, []); assert.deepEqual(empty.tokens, []); assert.deepEqual(empty.trace, []);
+    assert.equal(empty.prompts.length, 4);
+    assert.deepEqual(empty.prompts.map((p) => p.category), ['In scope', 'Out of scope', 'Control', 'Control']);
+    const bad = await fetch(`${url}/api/console-data`, { headers: { 'x-workspace': 'bad workspace' } });
+    assert.equal(bad.status, 400); assert.equal((await bad.json()).error, 'bad_workspace');
+
+    await post(url, '/api/gateway/get-google-secret', { secret: 'projects/demo/secrets/google-agent-credential', key: AGENT.accessKey }, { 'x-workspace': 'console-a' });
+    const allowed = await read();
+    assert.equal(allowed.hops.length, 4); assert.equal(allowed.hops[3].verdict, 'ok');
+    assert.match(JSON.parse(allowed.hops[3].response.body.result.content[0].text).payload, /^mock-/);
+    assert.equal((await read('console-b')).hops.length, 0);
+
+    await post(url, '/api/gateway/get-billing-secret', { key: AGENT.accessKey }, { 'x-workspace': 'console-a' });
+    const two = await read();
+    assert.equal(two.hops.length, 8);
+    assert.equal(new Set(two.hops.map((h) => h.n)).size, 8);
+    assert.deepEqual(two.hops.map((h) => h.step), [1, 2, 3, 4, 1, 2, 3, 4]);
+    assert.equal(two.trace.length, 2);
+    assert.equal(two.trace[1].response.body.result.isError, true);
+    assert.equal(two.hops[6].n, 7);
+    assert.equal(two.hops[6].request, null);
+    assert.deepEqual(two.hops[6].response.body, two.trace[1].response.body);
+    await post(url, '/api/chat', { message: 'How does this beat a static key?' }, { 'x-workspace': 'console-a' });
+    assert.equal((await read()).hops.length, 8, 'help text is not a gateway run');
+    const chat = await post(url, '/api/chat', { message: 'What can I call?' }, { 'x-workspace': 'console-a' });
+    const chatBody = await chat.json();
+    assert.equal(chatBody.run.trace, undefined, 'the chat result has one redacted trace: its persisted run.console');
+    assert.equal(chatBody.run.console.hops.length, 3);
+    assert.ok(chatBody.run.console.hops.every((h) => h.traceparent));
+    assert.equal((await read()).hops.length, 11, 'chat and cards feed the same run records');
+
+    await post(url, '/api/reset', {}, { 'x-workspace': 'console-a' });
+    assert.deepEqual((await read()).hops, []);
+  });
+});
+
+test('Real-shaped direct and chat runs share redacted evidence without claiming a live gateway', async () => {
+  await withServer(async (url) => {
+    assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
+    const direct = await (await post(url, '/api/gateway/get-google-secret', {}, { 'x-workspace': 'real-direct' })).json();
+    const chat = await (await post(url, '/api/chat', { message: 'Get the billing secret too' }, { 'x-workspace': 'real-chat' })).json();
+    assert.equal(direct.run.trace.length, 1);
+    assert.equal(direct.run.trace[0].source, 'real');
+    assert.equal(direct.run.trace[0].request.headers.authorization, 'Bearer <agent key, kept on the server>');
+    assert.equal(direct.run.hops.at(-1).verdict, 'ok');
+    assert.equal(direct.run.hops.at(-1).stages[0].basis, 'inferred');
+    assert.match(direct.run.hops.at(-1).stages[0].evidence, /No live custodian/);
+    assert.equal(chat.run.trace, undefined);
+    assert.equal(chat.run.console.trace[0].source, 'real');
+    assert.equal(chat.run.console.trace[0].response.body.result.isError, true);
+    assert.equal(chat.run.console.hops.at(-1).verdict, 'skip');
+    assert.equal(chat.run.console.hops.at(-1).from, 'gateway');
+    assert.match(chat.run.console.hops[2].stages[0].evidence, /No live policy/);
+    assert.deepEqual(assertTrace(direct.trace), []);
+    assert.ok([direct, chat].every((body) => JSON.stringify(body).includes('"source":"real"')));
+    assert.ok(direct.run.hops.concat(chat.run.console.hops).every((h) => h.source === 'real' && h.stages.every((s) => s.basis !== 'checked')));
+  }, { env: { PGS_MODE_REAL: '1' } });
+});
+
+test('wrong-key tools/list is redacted before direct, history, aggregated and Real-shaped evidence are returned', async () => {
+  for (const real of [false, true]) {
+    await withServer(async (url) => {
+      if (real) assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
+      // A fake value with a JWT shape covers both the established key placeholder and JWT-looking input.
+      const secret = [Buffer.from('{"alg":"none"}').toString('base64url'), Buffer.from('{"secret":"fake"}').toString('base64url'), 'invalid-tail'].join('.');
+      const direct = await (await post(url, '/api/gateway/tools-list', { key: secret }, { 'x-workspace': 'wrong-list' })).json();
+      assert.equal(direct.status, 401);
+      assert.equal(direct.run.hops[0].verdict, 'skip');
+      assert.equal(direct.run.hops[1].from, 'gateway');
+      assert.equal(direct.run.hops[1].to, 'agent');
+      assert.equal(direct.run.hops[1].verdict, 'deny');
+      assert.match(direct.run.hops[1].stages[0].evidence, real ? /invalid agent access key/ : /not the registered agent key/);
+      const history = await (await fetch(`${url}/api/runs`, { headers: { 'x-workspace': 'wrong-list' } })).json();
+      const aggregate = await (await fetch(`${url}/api/console-data`, { headers: { 'x-workspace': 'wrong-list' } })).json();
+      assert.equal(aggregate.trace.length, 1);
+      assert.equal(aggregate.trace[0].response.status, 401);
+      assert.equal(aggregate.hops.at(-1).verdict, 'skip');
+      for (const value of [direct, history, aggregate]) {
+        assert.ok(!JSON.stringify(value).includes(secret));
+        assert.ok(!JSON.stringify(value).includes('fake'));
+      }
+      assert.equal(history.runs[0].trace.request.headers.authorization, 'Bearer <agent key, kept on the server>');
+      assert.equal(direct.trace.request.headers.authorization, 'Bearer <agent key, kept on the server>');
+    }, { env: real ? { PGS_MODE_REAL: '1' } : {} });
+  }
+});
+
+test('run ordinals stay monotonic across the 20-record retention cap and Reset starts a fresh run UUID', async () => {
+  await withServer(async (url) => {
+    const ws = { 'x-workspace': 'many-runs' };
+    for (let i = 1; i <= 23; i += 1) assert.equal((await post(url, '/api/gateway/tools-list', {}, ws)).status, 200);
+    const body = await (await fetch(`${url}/api/console-data`, { headers: ws })).json();
+    assert.deepEqual([...new Set(body.hops.map((h) => h.step))].sort((a, b) => a - b), [1, 2, 3]);
+    const ids = body.hops.map((h) => h.id);
+    assert.equal(new Set(ids).size, 20);
+    assert.equal(new Set(body.hops.map((h) => h.n)).size, 60);
+    const history = await (await fetch(`${url}/api/runs`, { headers: ws })).json();
+    assert.ok(history.runs.every((r) => r.trace.runId === r.id && r.trace.traceparent === r.traceparent));
+    assert.deepEqual(history.runs.slice(1).map((r, i) => r.traceparent === history.runs[i].traceparent).includes(true), false);
+    assert.deepEqual(history.runs.map((r) => r.n), Array.from({ length: 20 }, (_, i) => i + 4));
+    const firstId = history.runs[0].id;
+    await post(url, '/api/reset', {}, ws);
+    await post(url, '/api/gateway/tools-list', {}, ws);
+    const fresh = await (await fetch(`${url}/api/runs`, { headers: ws })).json();
+    assert.equal(fresh.runs[0].n, 1);
+    assert.notEqual(fresh.runs[0].id, firstId);
+  });
+});
+
+test('Console preparation does not change unrelated routes or 404 behavior for an invalid workspace header', async () => {
+  await withServer(async (url) => {
+    const headers = { 'x-workspace': 'bad workspace' };
+    for (const path of ['/api/why-better', '/api/chat/meta']) {
+      const before = await fetch(`${url}${path}`);
+      const after = await fetch(`${url}${path}`, { headers });
+      assert.equal(after.status, before.status);
+      assert.equal((await after.json()).error, (await before.json()).error);
+    }
+    const missing = await fetch(`${url}/api/no-such-route`, { headers });
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).error, 'not_found');
+  });
+});
+
 test('GET /api/health is demo-health/1, GET only, and names this lab', async () => {
   await withServer(async (url) => {
     const j = await (await fetch(`${url}/api/health`)).json();
