@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consoleForRuns, hopsForRun, consoleForRun, realShapeTrace, TRACEPARENT } from '../src/consoleData.js';
+import { consoleForRuns, hopsForRun, consoleForRun, TRACEPARENT } from '../src/consoleData.js';
 import { assertTrace } from '../src/gatewayTrace.js';
 import { AGENT, GATEWAY_URL, TOOLS, toolsList, getGoogleSecret, getBillingSecret } from '../src/hubs.js';
 
 const GOOD = `Bearer ${AGENT.accessKey}`;
 const SECRET = 'projects/demo/secrets/google-agent-credential';
 const TRACE_RE = /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/;
-const fixture = (call, n = 1, at = '2026-12-07T20:30:00.000Z', source = 'mock', traceparent = TRACEPARENT) => ({
+const fixture = (call, n = 1, at = '2026-12-07T20:30:00.000Z', traceparent = TRACEPARENT) => ({
   runId: `run-${n}`, n, tool: call.rpcMethod, decision: call.decision, at, traceparent,
-  trace: { ...(source === 'real' ? realShapeTrace(call.trace) : call.trace), at, runId: `run-${n}`, traceparent, request: { ...call.trace.request, headers: { ...call.trace.request.headers, traceparent } } },
+  trace: { ...call.trace, at, runId: `run-${n}`, traceparent, request: { ...call.trace.request, headers: { ...call.trace.request.headers, traceparent } } },
 });
 const expectHop = (hop, n, kind, verdict) => {
   assert.equal(hop.n, n); assert.equal(hop.kind, kind); assert.equal(hop.verdict, verdict);
-  assert.equal(hop.at, '2026-12-07T20:30:00.000Z'); assert.equal(hop.simulated, false);
+  assert.equal(hop.at, '2026-12-07T20:30:00.000Z'); assert.equal(hop.simulated, undefined);
   assert.ok(hop.at); assert.match(hop.traceparent, TRACE_RE); assert.equal(hop.mock, true);
   assert.ok(hop.title && hop.narrative && hop.fact);
   assert.ok(hop.sid && hop.id && hop.params);
@@ -82,9 +82,9 @@ test('wrong-key refusal never echoes its key or fabricates a policy evaluation o
   assert.ok(!JSON.stringify(out).includes('demo-not-the-agent-key'));
 });
 
-test('distinct runs stay separate; real-shaped records never claim checked decisions', () => {
+test('distinct runs stay separate and retain their mock source and checked decisions', () => {
   const a = fixture(toolsList({ authorization: GOOD }), 1);
-  const b = fixture(getBillingSecret({ authorization: GOOD }), 2, '2026-12-07T20:31:00.000Z', 'real', '00-33333333333333333333333333333333-3333333333333333-01');
+  const b = fixture(getBillingSecret({ authorization: GOOD }), 2, '2026-12-07T20:31:00.000Z', '00-33333333333333333333333333333333-3333333333333333-01');
   assert.deepEqual(assertTrace(b.trace), []);
   const out = consoleForRuns([a, b]);
   assert.equal(out.hops.length, 7);
@@ -92,9 +92,9 @@ test('distinct runs stay separate; real-shaped records never claim checked decis
   assert.deepEqual(out.hops.map((h) => h.n), [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(out.hops[3].id, 'run-2');
   assert.deepEqual(out.hops.slice(3).map((h) => h.step), [1, 2, 3, 4]);
-  assert.deepEqual(out.trace[0].response, a.trace.response); assert.equal(out.trace[1].source, 'real');
-  assert.deepEqual(out.hops.map((h) => h.source), ['mock', 'mock', 'mock', 'real', 'real', 'real', 'real']);
-  assert.ok(out.hops.slice(3).every((h) => h.stages.every((s) => s.basis !== 'checked')));
+  assert.deepEqual(out.trace[0].response, a.trace.response);
+  assert.ok(out.trace.every((trace) => trace.source === 'mock' && trace.decisions.every((decision) => decision.basis === 'checked')));
+  assert.ok(out.hops.every((hop) => hop.source === 'mock' && hop.stages.every((stage) => stage.basis === 'checked')));
   assert.ok(!JSON.stringify(out).includes('demo-not-the-agent-key'));
 });
 
@@ -102,8 +102,8 @@ test('raw trace and each hop correlate explicitly, with one trace id per run and
   const first = getGoogleSecret({ secret: SECRET, authorization: GOOD });
   const second = getBillingSecret({ authorization: GOOD });
   const out = consoleForRuns([
-    fixture(first, 1, undefined, 'mock', '00-11111111111111111111111111111111-1111111111111111-01'),
-    fixture(second, 2, undefined, 'mock', '00-22222222222222222222222222222222-2222222222222222-01'),
+    fixture(first, 1, undefined, '00-11111111111111111111111111111111-1111111111111111-01'),
+    fixture(second, 2, undefined, '00-22222222222222222222222222222222-2222222222222222-01'),
   ]);
   for (const [index, runId] of ['run-1', 'run-2'].entries()) {
     const raw = out.trace[index];
@@ -127,7 +127,7 @@ test('raw correlation cannot be forged by a caller-supplied trace header', () =>
   run.trace.request.headers.traceparent = '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-aaaaaaaaaaaaaaaa-01';
   assert.throws(() => consoleForRun(run), /request header and run root differ/);
   const newRoot = '00-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-bbbbbbbbbbbbbbbb-01';
-  const good = fixture(toolsList({ authorization: GOOD }), 1, undefined, 'mock', newRoot);
+  const good = fixture(toolsList({ authorization: GOOD }), 1, undefined, newRoot);
   const correlated = consoleForRun(good);
   assert.equal(correlated.trace[0].request.headers.traceparent, newRoot);
   assert.equal(correlated.trace[0].traceparent, newRoot);
@@ -159,10 +159,13 @@ test('skipped hops carry no execution metadata, empty exchanges and an honest no
   }
 });
 
-test('Real-shaped hops explicitly say they are not Mock', () => {
-  const run = fixture(getGoogleSecret({ secret: SECRET, authorization: GOOD }), 1, undefined, 'real');
-  assert.ok(consoleForRun(run).hops.every((h) => h.mock === false && h.simulated === true && h.source === 'real'));
-  assert.equal(consoleForRun(run).simulated, true);
+test('stored mock evidence stays mock; no real display conversion exists', () => {
+  const run = fixture(getGoogleSecret({ secret: SECRET, authorization: GOOD }));
+  const out = consoleForRun(run);
+  assert.ok(out.hops.every((hop) => hop.mock === true && hop.source === 'mock' && hop.stages.every((stage) => stage.basis === 'checked')));
+  assert.equal(out.trace[0].source, 'mock');
+  assert.ok(out.trace[0].decisions.every((decision) => decision.basis === 'checked'));
+  assert.doesNotMatch(JSON.stringify(out), /"source":"real"/);
 });
 
 test('invalid traces are rejected, not partially converted into Console evidence', () => {

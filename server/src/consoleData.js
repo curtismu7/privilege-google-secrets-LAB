@@ -27,24 +27,8 @@ export const PROMPTS = [
   { id: 'wrong-key', category: 'Control', purpose: 'An unregistered key is refused before policy or release.', text: 'What happens with a wrong key?' },
 ];
 
-// This lab has no live gateway. In the Real display, its simulated gateway's computed checks must
-// become honestly bounded observations/inferences, never "checked" product behavior. The response
-// was observed; the custodian consequence is inferred from that response and the mock grant.
-export function realShapeTrace(trace) {
-  const text = trace.response?.body?.result?.content?.[0]?.text ?? '';
-  return { ...trace, source: 'real', simulated: true, record: null, decisions: trace.decisions.map((d) => ({
-    ...d,
-    basis: d.id === 'custodian' ? 'inferred' : 'observed',
-    evidence: d.id === 'custodian'
-      ? d.outcome === 'pass' ? 'Inferred from the simulated gateway response: the in-process custodian released the labelled MOCK credential. No live custodian was contacted.' : 'Inferred from the simulated gateway refusal: no custodian release occurred. No live custodian was contacted.'
-      : d.id === 'policy' && d.outcome === 'pass' ? 'Observed in the simulated gateway response: the in-scope call returned a result. No live policy was evaluated.'
-      : d.id === 'policy' && d.outcome === 'fail' ? `Observed in the simulated gateway response: ${text || 'the call was refused'}. No live policy was evaluated.`
-      : d.id === 'authenticated' && d.outcome === 'pass' ? 'Observed in the simulated gateway response. Authentication by a live Privilege gateway is UNVERIFIED.'
-      : d.id === 'authenticated' ? 'Observed in the simulated gateway response: invalid agent access key. No live authentication occurred.'
-      : d.outcome === 'skipped' ? `Not reached in the simulated flow: ${d.evidence}`
-      : d.evidence,
-  })) };
-}
+// This lab has no live gateway. Displaying the saved Real snapshot never relabels these in-process
+// mock exchanges: their source stays mock and their computed decision bases stay checked.
 
 // No credential value crosses the storage/public-data boundary. This also protects a future gateway
 // adapter that accidentally places its Authorization value in an otherwise valid refusal trace.
@@ -62,7 +46,6 @@ const base = (run, n, kind, from, to, title, fact, params, decision) => {
     fact: skipped ? 'not in this path' : fact, params,
     ...(skipped ? { note: decision.evidence } : { at: run.trace.at ?? run.at, traceparent: hopTraceparent(run, n) }),
     verdict: status, mock: run.trace.source === 'mock',
-    simulated: run.trace.simulated === true,
     source: run.trace.source, stages: decision ? [{ name: decision.label, result: decision.outcome === 'pass' ? 'pass' : decision.outcome === 'fail' ? 'fail' : 'skip', outcome: decision.outcome, evidence: decision.evidence, basis: decision.basis }] : [],
     request: skipped ? {} : null, response: skipped ? {} : null,
   };
@@ -115,10 +98,10 @@ export function consoleForRun(run) {
   const hops = hopsForRun(run);
   const traceparent = run.traceparent ?? run.trace.traceparent ?? null;
   const raw = { ...redactedTrace(run.trace), runId: runId(run), traceparent };
-  return { prompts: PROMPTS, runIds: [runId(run)], simulated: run.trace.simulated === true, hops, trace: [redactedTrace(raw)], tokens: [], tokensEmpty: noTokens(hops), traceparent };
+  return { prompts: PROMPTS, runIds: [runId(run)], hops, trace: [redactedTrace(raw)], tokens: [], tokensEmpty: noTokens(hops), traceparent };
 }
 export function consoleForRuns(runs = []) {
   let n = 0;
   const hops = runs.flatMap((run) => hopsForRun(run).map((hop) => ({ ...hop, step: hop.n, n: ++n })));
-  return { prompts: PROMPTS, runIds: runs.map((run) => runId(run)), simulated: runs.some((run) => run.trace?.simulated === true), hops, trace: runs.map((run) => consoleForRun(run).trace[0]), tokens: [], tokensEmpty: noTokens(hops), traceparent: runs[0]?.traceparent ?? null };
+  return { prompts: PROMPTS, runIds: runs.map((run) => runId(run)), hops, trace: runs.map((run) => consoleForRun(run).trace[0]), tokens: [], tokensEmpty: noTokens(hops), traceparent: runs[0]?.traceparent ?? null };
 }

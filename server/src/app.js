@@ -15,7 +15,7 @@ import { loadCast, verticalFrom, VERTICALS } from './cast.js';
 import { modeFrom, realAvailableFrom, realProblemFrom } from './config.js';
 import { buildStory, TITLE } from './story.js';
 import { DIAGRAM_NAMES, buildDiagram } from './diagramData.js';
-import { consoleForRuns, consoleForRun, newRunCorrelation, realShapeTrace, redactedTrace } from './consoleData.js';
+import { consoleForRuns, consoleForRun, newRunCorrelation, redactedTrace } from './consoleData.js';
 import { AGENT, GATEWAY_URL, TOOLS, WHY_BETTER, STATIC_KEY_RISK, toolsList, getGoogleSecret, getBillingSecret, gatewaySelfTest } from './hubs.js';
 import { createWorkspaces, workspaceFrom } from './workspaces.js';
 import { loadHubSnapshot } from './hubSnapshot.js';
@@ -69,7 +69,7 @@ export function createApp({
     });
   });
   // Chat takes the identical redacted run-record path as the gateway cards. No live model exists.
-  const recordChatRun = (ws, run) => workspaces.record(ws, { ...run, trace: run.trace ? (mode === 'real' ? realShapeTrace(redactedTrace(run.trace)) : redactedTrace(run.trace)) : null });
+  const recordChatRun = (ws, run) => workspaces.record(ws, { ...run, trace: run.trace ? redactedTrace(run.trace) : null });
 
   // Rule 19: exactly { source: "mock"|"real" }; 409 when Real is not enabled.
   api.post('/mode', (req, res) => {
@@ -112,7 +112,7 @@ export function createApp({
       return { status: 502, body: { error: 'gateway_unreachable', message } };
     }
     // The root exists before the recorded exchange, so raw and derived hops share one correlation origin.
-    const trace = mode === 'real' ? realShapeTrace(redactedTrace(out.trace)) : redactedTrace(out.trace);
+    const trace = redactedTrace(out.trace);
     const recorded = workspaces.record(ws, { action: 'gateway-call', tool: args.rpcMethod, decision: out.trace.decisions.find((d) => d.outcome === 'fail') ? 'deny' : 'allow', at: out.at, trace, id: correlation.id, traceparent: correlation.traceparent });
     const run = recorded.at(-1);
     return { status: 200, body: { ...out, run: consoleForRun(run) } };

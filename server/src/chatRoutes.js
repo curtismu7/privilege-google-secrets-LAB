@@ -32,7 +32,7 @@ export function mountChat(api, { withWorkspace, workspaces, now, record = (ws, r
     if (out.error) return res.status(out.error.status).json({ error: out.error.code, message: out.error.message });
     if (!out.run) return res.json({ mode: 'mock', reply: out.reply, ok: out.ok, run: null });
     // The public result keeps its existing summary; prepared evidence comes only from the persisted,
-    // redacted run (including Real-shaped evidence), never a second raw client-side trace.
+    // redacted run, never a second raw client-side trace.
     const latest = workspaces.runs(ws).runs.at(-1);
     return res.json({ mode: 'mock', reply: out.reply, ok: out.ok, run: { ...out.run, console: consoleForRun(latest) } });
   }));

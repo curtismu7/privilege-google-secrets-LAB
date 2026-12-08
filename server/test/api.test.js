@@ -50,33 +50,36 @@ test('Console data is run-backed, grouped by prompt purpose, isolated by workspa
   });
 });
 
-test('Real-shaped direct and chat runs share redacted evidence without claiming a live gateway', async () => {
+test('Real display keeps direct, stored, aggregate and chat gateway records mock and redacted', async () => {
   await withServer(async (url) => {
     assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
     const direct = await (await post(url, '/api/gateway/get-google-secret', {}, { 'x-workspace': 'real-direct' })).json();
+    const stored = await (await fetch(`${url}/api/runs`, { headers: { 'x-workspace': 'real-direct' } })).json();
+    const aggregate = await (await fetch(`${url}/api/console-data`, { headers: { 'x-workspace': 'real-direct' } })).json();
     const chat = await (await post(url, '/api/chat', { message: 'Get the billing secret too' }, { 'x-workspace': 'real-chat' })).json();
-    assert.equal(direct.run.trace.length, 1);
-    assert.equal(direct.run.trace[0].source, 'real');
+    for (const trace of [direct.trace, stored.runs[0].trace, aggregate.trace[0], chat.run.console.trace[0]]) {
+      assert.equal(trace.source, 'mock');
+      assert.ok(trace.decisions.every((decision) => decision.basis === 'checked'));
+    }
+    for (const body of [direct, stored, aggregate, chat]) assert.doesNotMatch(JSON.stringify(body), /"source":"real"/);
     assert.equal(direct.run.trace[0].request.headers.authorization, 'Bearer <agent key, kept on the server>');
     assert.equal(direct.run.hops.at(-1).verdict, 'ok');
-    assert.equal(direct.run.hops.at(-1).stages[0].basis, 'inferred');
-    assert.match(direct.run.hops.at(-1).stages[0].evidence, /No live custodian/);
+    assert.equal(direct.run.hops.at(-1).stages[0].result, 'pass');
+    assert.equal(stored.runs[0].trace.at, direct.trace.at);
     assert.equal(chat.run.trace, undefined);
-    assert.equal(chat.run.console.trace[0].source, 'real');
     assert.equal(chat.run.console.trace[0].response.body.result.isError, true);
     assert.equal(chat.run.console.hops.at(-1).verdict, 'skip');
     assert.equal(chat.run.console.hops.at(-1).from, 'gateway');
-    assert.match(chat.run.console.hops[2].stages[0].evidence, /No live policy/);
+    assert.match(chat.run.console.hops[2].params, /outside agent/);
     assert.deepEqual(assertTrace(direct.trace), []);
-    assert.ok([direct, chat].every((body) => JSON.stringify(body).includes('"source":"real"')));
-    assert.ok(direct.run.hops.concat(chat.run.console.hops).every((h) => h.source === 'real' && h.stages.every((s) => s.basis !== 'checked')));
+    assert.ok(direct.run.hops.concat(chat.run.console.hops).every((hop) => hop.source === 'mock' && hop.mock === true && hop.stages.every((stage) => stage.basis === 'checked')));
   }, { env: { PGS_MODE_REAL: '1' } });
 });
 
-test('wrong-key tools/list is redacted before direct, history, aggregated and Real-shaped evidence are returned', async () => {
-  for (const real of [false, true]) {
+test('wrong-key tools/list is redacted before direct, history and aggregate evidence in both display modes', async () => {
+  for (const displaySource of ['mock', 'real']) {
     await withServer(async (url) => {
-      if (real) assert.equal((await post(url, '/api/mode', { source: 'real' })).status, 200);
+      assert.equal((await post(url, '/api/mode', { source: displaySource })).status, 200);
       // A fake value with a JWT shape covers both the established key placeholder and JWT-looking input.
       const secret = [Buffer.from('{"alg":"none"}').toString('base64url'), Buffer.from('{"secret":"fake"}').toString('base64url'), 'invalid-tail'].join('.');
       const direct = await (await post(url, '/api/gateway/tools-list', { key: secret }, { 'x-workspace': 'wrong-list' })).json();
@@ -85,7 +88,7 @@ test('wrong-key tools/list is redacted before direct, history, aggregated and Re
       assert.equal(direct.run.hops[1].from, 'gateway');
       assert.equal(direct.run.hops[1].to, 'agent');
       assert.equal(direct.run.hops[1].verdict, 'deny');
-      assert.match(direct.run.hops[1].stages[0].evidence, real ? /invalid agent access key/ : /not the registered agent key/);
+      assert.match(direct.run.hops[1].stages[0].evidence, /not the registered agent key/);
       const history = await (await fetch(`${url}/api/runs`, { headers: { 'x-workspace': 'wrong-list' } })).json();
       const aggregate = await (await fetch(`${url}/api/console-data`, { headers: { 'x-workspace': 'wrong-list' } })).json();
       assert.equal(aggregate.trace.length, 1);
@@ -97,7 +100,7 @@ test('wrong-key tools/list is redacted before direct, history, aggregated and Re
       }
       assert.equal(history.runs[0].trace.request.headers.authorization, 'Bearer <agent key, kept on the server>');
       assert.equal(direct.trace.request.headers.authorization, 'Bearer <agent key, kept on the server>');
-    }, { env: real ? { PGS_MODE_REAL: '1' } : {} });
+    }, { env: { PGS_MODE_REAL: '1' } });
   }
 });
 
