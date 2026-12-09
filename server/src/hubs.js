@@ -68,7 +68,7 @@ const nowIso = (now = Date.now) => new Date(now()).toISOString();
 export const agentKeyForDisplay = (key) => (key === AGENT.accessKey ? key : 'Bearer <agent key, kept on the server>');
 
 // One tools/list. decisions: what the simulated gateway computed (basis "checked").
-export function toolsList({ authorization, key = AGENT.accessKey, now } = {}) {
+export function toolsList({ authorization, key = AGENT.accessKey, now, traceparent, runId } = {}) {
   const authOk = typeof authorization === 'string' && authorization === `Bearer ${AGENT.accessKey}`;
   const status = authOk ? 200 : 401;
   const body = authOk
@@ -83,14 +83,15 @@ export function toolsList({ authorization, key = AGENT.accessKey, now } = {}) {
         { id: 'authenticated', label: 'Agent access key', outcome: 'fail', evidence: 'the key is not the registered agent key' },
         { id: 'grant', label: 'Grant', outcome: 'skipped', evidence: 'not reached: the caller was not accepted' },
       ];
-  const t = mockTrace({ url: GATEWAY_URL, authorization: authOk ? agentKeyForDisplay(authorization) : authorization, rpc: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, status, body, decisions, record: authOk ? `mock-gateway: tools/list allowed for ${AGENT.id}` : `mock-gateway: tools/list rejected (bad key)`, });
-  return { status, body, trace: t, at: nowIso(now) };
+  const at = nowIso(now);
+  const t = { at, ...mockTrace({ url: GATEWAY_URL, authorization: agentKeyForDisplay(authorization), rpc: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, status, body, decisions, record: authOk ? `mock-gateway: tools/list allowed for ${AGENT.id}` : `mock-gateway: tools/list rejected (bad key)`, requestHeaders: traceparent ? { traceparent } : {} }), ...(runId && traceparent ? { runId, traceparent } : {}) };
+  return { status, body, trace: t, at };
 }
 
 // One tools/call of get_google_secret. Policy: key -> tool grant -> secret scope -> custodian release.
 // keyForDisplay lets a caller show a placeholder for the agent key it really holds; the trace never
 // carries the raw key (rule 25).
-export function getGoogleSecret({ secret, authorization, key = AGENT.accessKey, keyForDisplay = (k) => `Bearer <agent key, ${String(k ?? '').length} characters, kept on the server>`, now } = {}) {
+export function getGoogleSecret({ secret, authorization, key = AGENT.accessKey, keyForDisplay = (k) => `Bearer <agent key, ${String(k ?? '').length} characters, kept on the server>`, now, traceparent, runId } = {}) {
   const rpc = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_google_secret', arguments: { secret: String(secret ?? '') } } };
   const recordBase = `mock-gateway: tools/call get_google_secret`;
   let status = 200;
@@ -122,12 +123,13 @@ export function getGoogleSecret({ secret, authorization, key = AGENT.accessKey, 
       add('custodian', 'Custodian release', 'pass', `the Hubs custodian released ${s.name} version ${s.version} to the agent session (MOCK secret, labelled)`);
     }
   }
-  const t = mockTrace({ url: GATEWAY_URL, authorization: authOk ? agentKeyForDisplay(authorization) : keyForDisplay(authorization), rpc, status, body, decisions, record: status === 401 ? `${recordBase} rejected (bad key)` : decisions.find((d) => d.id === 'policy').outcome === 'pass' ? `${recordBase} allowed — custodian released the secret` : `${recordBase} denied by policy` });
-  return { status, body, trace: t, at: nowIso(now) };
+  const at = nowIso(now);
+  const t = { at, ...mockTrace({ url: GATEWAY_URL, authorization: authOk ? agentKeyForDisplay(authorization) : keyForDisplay(authorization), rpc, status, body, decisions, record: status === 401 ? `${recordBase} rejected (bad key)` : decisions.find((d) => d.id === 'policy').outcome === 'pass' ? `${recordBase} allowed — custodian released the secret` : `${recordBase} denied by policy`, requestHeaders: traceparent ? { traceparent } : {} }), ...(runId && traceparent ? { runId, traceparent } : {}) };
+  return { status, body, trace: t, at };
 }
 
 // One tools/call of the out-of-scope billing tool: the story's key beat. Same chain, policy refuses.
-export function getBillingSecret({ authorization, key = AGENT.accessKey, keyForDisplay = (k) => `Bearer <agent key, ${String(k ?? '').length} characters, kept on the server>`, now } = {}) {
+export function getBillingSecret({ authorization, key = AGENT.accessKey, keyForDisplay = (k) => `Bearer <agent key, ${String(k ?? '').length} characters, kept on the server>`, now, traceparent, runId } = {}) {
   const rpc = { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_google_billing_secret', arguments: { secret: OUT_OF_SCOPE_SECRET } } };
   const decisions = [];
   const authOk = typeof authorization === 'string' && authorization === `Bearer ${AGENT.accessKey}`;
@@ -144,8 +146,9 @@ export function getBillingSecret({ authorization, key = AGENT.accessKey, keyForD
     decisions.push({ id: 'custodian', label: 'Custodian release', outcome: 'skipped', evidence: 'not reached: the policy refused the call — the secret never left the custodian' });
     body = { jsonrpc: '2.0', id: 3, result: { isError: true, content: [{ type: 'text', text: `Gateway Policy Denied: ${OUT_OF_SCOPE_SECRET} is outside agent "${AGENT.id}"'s grant` }] } };
   }
-  const t = mockTrace({ url: GATEWAY_URL, authorization: authOk ? agentKeyForDisplay(authorization) : keyForDisplay(authorization), rpc, status, body, decisions, record: status === 401 ? `mock-gateway: tools/call get_google_billing_secret rejected (bad key)` : `mock-gateway: tools/call get_google_billing_secret denied by policy — ${OUT_OF_SCOPE_SECRET} never released` });
-  return { status, body, trace: t, at: nowIso(now) };
+  const at = nowIso(now);
+  const t = { at, ...mockTrace({ url: GATEWAY_URL, authorization: authOk ? agentKeyForDisplay(authorization) : keyForDisplay(authorization), rpc, status, body, decisions, record: status === 401 ? `mock-gateway: tools/call get_google_billing_secret rejected (bad key)` : `mock-gateway: tools/call get_google_billing_secret denied by policy — ${OUT_OF_SCOPE_SECRET} never released`, requestHeaders: traceparent ? { traceparent } : {} }), ...(runId && traceparent ? { runId, traceparent } : {}) };
+  return { status, body, trace: t, at };
 }
 
 // The static-key comparison, third card section: what changes when the agent holds no secret.

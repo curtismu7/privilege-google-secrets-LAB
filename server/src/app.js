@@ -4,6 +4,7 @@
 // Serves web/dist.
 import fs from 'node:fs';
 import path from 'node:path';
+
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { hostCheck, sameOriginWrites } from './safety.js';
@@ -14,6 +15,7 @@ import { loadCast, verticalFrom, VERTICALS } from './cast.js';
 import { modeFrom, realAvailableFrom, realProblemFrom } from './config.js';
 import { buildStory, TITLE } from './story.js';
 import { DIAGRAM_NAMES, buildDiagram } from './diagramData.js';
+import { consoleForRuns, consoleForRun, newRunCorrelation, redactedTrace } from './consoleData.js';
 import { AGENT, GATEWAY_URL, TOOLS, WHY_BETTER, STATIC_KEY_RISK, toolsList, getGoogleSecret, getBillingSecret, gatewaySelfTest } from './hubs.js';
 import { createWorkspaces, workspaceFrom } from './workspaces.js';
 import { loadHubSnapshot } from './hubSnapshot.js';
@@ -50,6 +52,12 @@ export function createApp({
   mountShelfRoute(api, { env }); // GET /api/shelf for the header "Shelf" button
   const castFor = (req) => loadCast(configFile, verticalFrom(req.query.vertical));
 
+  api.get('/console-data', (req, res) => {
+    const ws = workspaceFrom(req);
+    if (!ws) return res.status(400).json({ error: 'bad_workspace' });
+    res.set('Cache-Control', 'no-store');
+    res.json(consoleForRuns(workspaces.runs(ws).runs));
+  });
   api.get('/scenarios', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(buildStory(castFor(req))); });
   api.get('/diagram', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(buildDiagram(castFor(req), DIAGRAM_NAMES.includes(req.query.name) ? req.query.name : DIAGRAM_NAMES[0])); });
   api.get('/info', (_req, res) => {
@@ -60,6 +68,9 @@ export function createApp({
       version: (() => { try { return JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version || null; } catch { return null; } })(),
     });
   });
+  // Chat takes the identical redacted run-record path as the gateway cards. No live model exists.
+  const recordChatRun = (ws, run) => workspaces.record(ws, { ...run, trace: run.trace ? redactedTrace(run.trace) : null });
+
   // Rule 19: exactly { source: "mock"|"real" }; 409 when Real is not enabled.
   api.post('/mode', (req, res) => {
     const body = req.body;
@@ -71,7 +82,7 @@ export function createApp({
     return res.json({ source: mode });
   });
 
-  const withWorkspace = (handler) => (req, res) => {
+   const withWorkspace = (handler) => (req, res) => {
     const ws = workspaceFrom(req);
     if (!ws) return res.status(400).json({ error: 'bad_workspace' });
     res.set('Cache-Control', 'no-store');
@@ -94,13 +105,17 @@ export function createApp({
   // The rule-23 shape helper: any gateway call's downstream failure (cannot happen in the mock, but the
   // mapping is tested so a real hop dropped in later answers JSON, never an HTML page or a hang).
   const callGateway = (ws, fn, args) => {
+    const correlation = newRunCorrelation();
     let out;
-    try { out = fn(args); } catch (e) {
+    try { out = fn({ ...args, ...correlation }); } catch (e) {
       const message = /network blocked|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout/i.test(String(e?.message || e)) ? 'the gateway is unreachable' : 'the gateway call failed';
       return { status: 502, body: { error: 'gateway_unreachable', message } };
     }
-    workspaces.record(ws, { action: 'gateway-call', tool: args.rpcMethod, decision: out.trace.decisions.find((d) => d.outcome === 'fail') ? 'deny' : 'allow' });
-    return { status: 200, body: out };
+    // The root exists before the recorded exchange, so raw and derived hops share one correlation origin.
+    const trace = redactedTrace(out.trace);
+    const recorded = workspaces.record(ws, { action: 'gateway-call', tool: args.rpcMethod, decision: out.trace.decisions.find((d) => d.outcome === 'fail') ? 'deny' : 'allow', at: out.at, trace, id: correlation.id, traceparent: correlation.traceparent });
+    const run = recorded.at(-1);
+    return { status: 200, body: { ...out, run: consoleForRun(run) } };
   };
 
   // tools/list: what this key's grant exposes on this door.
@@ -136,7 +151,7 @@ export function createApp({
   // The chat mounts inside the api router, before its 404: same Host/origin guards, 64 kB body
   // limit and workspace middleware. Mock only (no live mode exists): the interpreter runs the same
   // hubs.js calls the gateway cards run, against the same per-workspace runs.
-  mountChat(api, { withWorkspace, workspaces, now });
+  mountChat(api, { withWorkspace, workspaces, now, record: recordChatRun, runCorrelation: newRunCorrelation });
   api.use((_req, res) => res.status(404).json({ error: 'not_found' }));
   app.use('/api', api);
   // Errors become short JSON. Express's default handler would send an HTML stack trace with absolute file paths.

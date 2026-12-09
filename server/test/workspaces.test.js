@@ -19,6 +19,18 @@ test('workspaces are isolated, runs are bounded, reset is per workspace', () => 
   assert.equal(w.runs('b').runs.length, 1);
 });
 
+test('recording preserves the exchange ISO time and assigns its UUID before trace correlation', () => {
+  const at = '2026-12-07T20:30:00.000Z';
+  const w = createWorkspaces({ now: () => 1790000000000 });
+  const [record] = w.record('a', { at, trace: { request: { headers: {} } }, traceparent: `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01` });
+  assert.equal(record.at, at);
+  assert.equal(record.trace.at, at);
+  assert.equal(record.trace.runId, record.id);
+  assert.equal(typeof record.id, 'string');
+  const fallback = w.record('a', { trace: {} }).at(-1);
+  assert.equal(fallback.at, undefined, 'missing exchange time is never borrowed from the previous record');
+});
+
 test('incidents and the relabel switch are per workspace, survive a touch, and reset to defaults', () => {
   const w = createWorkspaces({});
   assert.equal(w.state('a').relabel, true);

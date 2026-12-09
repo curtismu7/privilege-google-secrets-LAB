@@ -47,7 +47,7 @@ afterEach(() => cleanup());
 
 describe("GatewayCards", () => {
   it("the in-scope call releases the labelled MOCK secret and shows the trace", async () => {
-    stubFetch({ "/api/gateway/get-google-secret": ALLOW });
+    stubFetch({ "/api/gateway/get-google-secret": { ...ALLOW, run: { hops: [{ title: "Prepared Console hop" }], trace: [{ title: "Prepared raw hop" }], tokens: [] } } });
     const user = userEvent.setup();
     render(<GatewayCards />);
     await user.click(await screen.findByTestId("call-in-scope"));
@@ -56,6 +56,8 @@ describe("GatewayCards", () => {
     const trace = screen.getByTestId("gateway-trace");
     expect(trace).toHaveTextContent("Custodian release");
     expect(trace).toHaveTextContent("all 3 decisions passed");
+    expect(trace).not.toHaveTextContent("Prepared Console hop");
+    expect(trace).not.toHaveTextContent("Prepared raw hop");
   });
 
   it("the out-of-scope call shows the policy refusal and no released secret", async () => {

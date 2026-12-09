@@ -46,7 +46,7 @@ async function chatSend(message) {
   const run = body.run
     ? { ...body.run, ok: body.run.decision === "allow", headline: body.run.decision === "allow" ? "released" : "refused", detail: body.run.tool }
     : null;
-  return { text: body.reply ?? "", run };
+  return { text: body.reply ?? "", run, console: body.run?.console ?? null };
 }
 
 export default function App() {
