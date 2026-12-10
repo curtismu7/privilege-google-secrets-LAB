@@ -98,10 +98,10 @@ export function consoleForRun(run) {
   const hops = hopsForRun(run);
   const traceparent = run.traceparent ?? run.trace.traceparent ?? null;
   const raw = { ...redactedTrace(run.trace), runId: runId(run), traceparent };
-  return { prompts: PROMPTS, runIds: [runId(run)], hops, trace: [redactedTrace(raw)], tokens: [], tokensEmpty: noTokens(hops), traceparent };
+  return { prompts: PROMPTS, runIds: [runId(run)], runOrdinals: [run.n], hops, trace: [redactedTrace(raw)], tokens: [], tokensEmpty: noTokens(hops), traceparent };
 }
 export function consoleForRuns(runs = []) {
   let n = 0;
   const hops = runs.flatMap((run) => hopsForRun(run).map((hop) => ({ ...hop, step: hop.n, n: ++n })));
-  return { prompts: PROMPTS, runIds: runs.map((run) => runId(run)), hops, trace: runs.map((run) => consoleForRun(run).trace[0]), tokens: [], tokensEmpty: noTokens(hops), traceparent: runs[0]?.traceparent ?? null };
+  return { prompts: PROMPTS, runIds: runs.map((run) => runId(run)), runOrdinals: runs.map((run) => run.n), hops, trace: runs.map((run) => consoleForRun(run).trace[0]), tokens: [], tokensEmpty: noTokens(hops), traceparent: runs[0]?.traceparent ?? null };
 }

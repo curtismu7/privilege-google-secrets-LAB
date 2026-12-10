@@ -25,6 +25,10 @@ The default vertical is **airlines** (PingAir Airlines, host `pingair`, agent `p
 4. **The trace proves it.** Each call shows the request, the response and the decisions in between (key → policy → decision → custodian), each marked checked. Nothing secret goes in a trace; a wrong key is never echoed.
 5. **Why this beats a static key.** No secret on the agent host to steal; policy per secret instead of all-or-nothing; an audit trail keyed to the agent.
 
+## Third-party notice
+
+This lab includes elkjs 0.12.2 (Eclipse Layout Kernel, https://github.com/kieler/elkjs/tree/0.12.2), used unmodified under the Eclipse Public License 2.0 (https://www.eclipse.org/legal/epl-2.0/).
+
 ## Run it
 
 - Host: `./scripts/run.sh` (Node 26+), then open http://localhost:7827/.

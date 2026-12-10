@@ -56,7 +56,12 @@ export function createApp({
     const ws = workspaceFrom(req);
     if (!ws) return res.status(400).json({ error: 'bad_workspace' });
     res.set('Cache-Control', 'no-store');
-    res.json(consoleForRuns(workspaces.runs(ws).runs));
+    const runs = workspaces.runs(ws).runs;
+    if (req.query.run_id === undefined) return res.json(consoleForRuns(runs));
+    if (typeof req.query.run_id !== 'string') return res.status(400).json({ error: 'bad_run_id' });
+    const run = runs.find((candidate) => String(candidate.id ?? candidate.runId ?? candidate.trace?.runId) === req.query.run_id);
+    if (!run) return res.status(404).json({ error: 'run_not_found', message: 'The selected stored run is unavailable or belongs to another workspace.' });
+    return res.json(consoleForRun(run));
   });
   api.get('/scenarios', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(buildStory(castFor(req))); });
   api.get('/diagram', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(buildDiagram(castFor(req), DIAGRAM_NAMES.includes(req.query.name) ? req.query.name : DIAGRAM_NAMES[0])); });

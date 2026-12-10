@@ -31,7 +31,7 @@ describe("Shelf link in the header", () => {
     stubFetch({ shelfUrl: null });
     render(<App />);
     const bar = within(await screen.findByTestId("top-menu"));
-    await bar.findByTestId("mode-select");
+    await bar.findByTestId("mode-seg");
     await vi.waitFor(() => expect(globalThis.fetch.mock.calls.some(([u]) => u === "/api/shelf")).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole("link", { name: "Shelf" })).toBeNull();
