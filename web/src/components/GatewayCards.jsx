@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import Json from "../components/JsonPane.jsx";
 import { getJson, postJson } from "../api";
@@ -7,7 +7,7 @@ import { getJson, postJson } from "../api";
 // Every call renders through the shared GatewayTrace (rule 25); the released payload goes through
 // the shared JsonPane (rule 24). No agent key is sent to a trace: the mock key is shown because it
 // is mock-issued and labelled (rule 4 exception).
-export default function GatewayCards({ resetSignal }) {
+export default forwardRef(function GatewayCards({ resetSignal, onRun, onBusyChange, externalBusy = false }, ref) {
   const [catalog, setCatalog] = useState(null);
   const [secret, setSecret] = useState("projects/demo/secrets/google-agent-credential");
   const [useWrongKey, setUseWrongKey] = useState(false);
@@ -20,18 +20,26 @@ export default function GatewayCards({ resetSignal }) {
   useEffect(() => { getJson("/api/catalog").then(setCatalog, (e) => setError(e.message)); }, []);
 
   useEffect(() => { if (resetSignal) { setExchanges([]); setReleased(null); setStep(0); } }, [resetSignal]);
+  // Console Reset is transactional across the run and the directly mounted gateway evidence.
+  // The ref lets App clear both together only after the one server reset has succeeded.
+  useImperativeHandle(ref, () => ({
+    clear() { setExchanges([]); setReleased(null); setStep(0); },
+  }), []);
 
-  if (error) return <p className="field-error" role="alert">Could not load the gateway catalog ({error}).</p>;
+  if (!catalog && error) return <p className="field-error" role="alert">Could not load the gateway catalog ({error}).</p>;
   if (!catalog) return <p className="muted">Loading…</p>;
 
   const key = useWrongKey ? "pak-not-the-registered-agent-key" : catalog.agent.accessKey;
 
   const call = async (path, payload, title) => {
+    if (onRun && externalBusy) return;
     setBusy(true);
+    const operation = onBusyChange?.(true);
     setError(null);
     try {
       const { ok, status, body } = await postJson(path, payload);
       if (!ok) { setError(body.detail || body.message || body.error || `HTTP ${status}`); return; }
+      onRun?.({ run: body.run, origin: "direct", title, generation: operation?.generation, historyGeneration: operation?.historyGeneration });
       setStep((n) => n + 1);
       setExchanges((xs) => [...xs, { step: xs.length + 1, title, status: body.status, trace: simplifyTrace(body.trace) }]);
       if (path !== "/api/gateway/tools-list") {
@@ -41,7 +49,7 @@ export default function GatewayCards({ resetSignal }) {
     } catch (e) {
       setError(String(e.message || e));
     } finally {
-      setBusy(false);
+      setBusy(false); onBusyChange?.(false);
     }
   };
 
@@ -102,7 +110,7 @@ export default function GatewayCards({ resetSignal }) {
             </label>
             <datalist id="known-secrets">{catalog.knownSecrets.map((s) => <option key={s} value={s} />)}</datalist>
             <p className="actions">
-              <button type="button" disabled={busy} data-testid="call-in-scope" onClick={() => call("/api/gateway/get-google-secret", { secret, key }, "Gateway check: tools/call get_google_secret")}>Call gateway</button>
+              <button type="button" disabled={busy || (onRun && externalBusy)} data-testid="call-in-scope" onClick={() => call("/api/gateway/get-google-secret", { secret, key }, "Gateway check: tools/call get_google_secret")}>Call gateway</button>
             </p>
           </div>
 
@@ -110,7 +118,7 @@ export default function GatewayCards({ resetSignal }) {
             <h3>Card 2 — get_google_billing_secret (out of scope)</h3>
             <p className="small muted">The same key asks for the billing secret. Policy refuses: <strong>the refusal is the product</strong>. Read the policy reason in the trace.</p>
             <p className="actions">
-              <button type="button" disabled={busy} data-testid="call-out-of-scope" onClick={() => call("/api/gateway/get-billing-secret", { key }, "Gateway check: tools/call get_google_billing_secret (refused)")}>Call gateway (expect DENY)</button>
+              <button type="button" disabled={busy || (onRun && externalBusy)} data-testid="call-out-of-scope" onClick={() => call("/api/gateway/get-billing-secret", { key }, "Gateway check: tools/call get_google_billing_secret (refused)")}>Call gateway (expect DENY)</button>
             </p>
           </div>
         </div>
@@ -119,7 +127,7 @@ export default function GatewayCards({ resetSignal }) {
           <h3>tools/list (the grant, as the gateway reports it)</h3>
           <p className="small muted">What this key's grant exposes on this door — the two secret tools. No Google credential is involved at any point.</p>
           <p className="actions">
-            <button type="button" disabled={busy} data-testid="call-tools-list" onClick={() => call("/api/gateway/tools-list", { key }, "Gateway check: tools/list")}>Call tools/list</button>
+            <button type="button" disabled={busy || (onRun && externalBusy)} data-testid="call-tools-list" onClick={() => call("/api/gateway/tools-list", { key }, "Gateway check: tools/list")}>Call tools/list</button>
           </p>
         </div>
       </section>
@@ -144,4 +152,4 @@ export default function GatewayCards({ resetSignal }) {
       <GatewayTrace exchanges={exchanges} source="mock" hot={[]} basisNote="Simulated: this lab's in-process gateway runs the checks in the same order, so these decisions are what it computed (checked). A real Privilege gateway reports no per-check detail — its trace may only say observed or inferred." />
     </div>
   );
-}
+});

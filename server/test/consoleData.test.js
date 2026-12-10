@@ -34,6 +34,8 @@ test('an empty run has no fabricated hops or tokens, and keeps the four existing
 test('an allowed secret call derives request, key verification, policy and custodian release hops from its one trace', () => {
   const run = fixture(getGoogleSecret({ secret: SECRET, authorization: GOOD }));
   const out = consoleForRuns([run]);
+  assert.deepEqual(out.runIds, ['run-1']);
+  assert.deepEqual(out.runOrdinals, [run.n]);
   assert.equal(out.hops.length, 4);
   ['credential-access', 'identity-check', 'policy-check', 'credential-access'].forEach((kind, i) => expectHop(out.hops[i], i + 1, kind, 'ok'));
   assert.equal(out.hops[1].id, 'run-1'); assert.match(out.hops[1].params, /recognised agent/);

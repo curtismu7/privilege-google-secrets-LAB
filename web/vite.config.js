@@ -8,5 +8,9 @@ const api = { target: `http://127.0.0.1:${Number(process.env.PORT) || 7800}` };
 export default defineConfig({
   plugins: [react()],
   server: { host: "127.0.0.1", port: Number(process.env.VITE_PORT) || 7801, strictPort: false, proxy: { "/api": api } },
-  test: { environment: "jsdom", globals: true, setupFiles: "./src/testSetup.js" },
+  test: {
+    environment: "jsdom", globals: true, setupFiles: "./src/testSetup.js",
+    // Only lab-owned adapter tests run here: vendored consumer/view mocks have harness-only fixtures.
+    include: ["src/{,components/,console/}*.test.{js,jsx}"],
+  },
 });

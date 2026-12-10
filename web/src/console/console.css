@@ -1,0 +1,76 @@
+/* Lab-owned shell prose only; all Console/Evidence geometry belongs to the published shared kit. */
+.lab-console-evidence-note {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  padding: var(--s-2) var(--s-3);
+  font-size: .86em;
+}
+.lab-console-details { min-width: 0; }
+/* The introductory teaching remains below the phone's working area; the larger screen can put
+   the supporting journey beside the actor graph so the composer stays in the first viewport. */
+@media (min-width: 1101px) {
+  .console-view { padding-top: 6px; }
+  .console-view > .console-intro { display: contents; }
+  .console-view > .console-grid { order: 1; }
+  .console-view > .console-diagram { order: 2; margin-bottom: 0; }
+  .console-view > .console-intro > .console-intro__head,
+  .console-view > .console-intro > .console-summary,
+  .console-view > .console-intro > .console-journey,
+  .console-view > .console-intro > .console-api-guide { order: 3; margin-bottom: 0; }
+  .console-view > .console-intro > .console-journey { margin-top: 10px; }
+  .console-view > .console-intro > .console-api-guide { margin-top: 6px; }
+  .console-view .console-diagram__canvas { height: 240px; }
+}
+/* Keep the lab's existing mode/workspace explanation without a second four-line introduction. */
+.lab-context { margin: 6px 0 8px; max-width: 160ch; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
+.lab-context .keys { display: block; }
+.lab-run-selector { margin: 0; font-size: var(--fs-xs); }
+.lab-run-selector select { display: block; width: 100%; min-width: 0; margin-top: 4px; }
+@media (min-width: 601px) and (max-width: 1100px) {
+  .lab-run-selector { display: flex; align-items: center; gap: 8px; }
+  .lab-run-selector select { display: inline-block; width: auto; margin: 0; }
+}
+/* On a phone, do the work before the optional teaching material. The unchanged Console sections
+   simply change visual order; the agent and run state stay mounted in their shared slots. */
+@media (max-width: 600px) {
+  .console-view { display: flex; flex-direction: column; }
+  .console-view { padding-top: 0; }
+  .console-view > .console-grid { order: 2; }
+  .console-view > .console-diagram { order: 1; }
+  .console-view > .console-intro { order: 3; margin-top: 10px; }
+  .console-view > .console-diagram { margin-bottom: 4px; padding: 4px 8px; }
+  .console-view .console-flow-legend, .console-view .console-diagram__resize { display: none; }
+  .console-view .console-diagram h2 { display: none; }
+  .console-view .console-diagram__canvas { position: relative; height: 170px !important; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .console-view .console-diagram__canvas > .tp-canvas { grid-row: 1; grid-column: 1; }
+  .console-view .console-prompts { flex: none; }
+  .console-view .console-prompts > h2, .console-view .console-category-select { display: none; }
+  .console-view .console-prompts > .console-panel-body { padding: 6px 8px; }
+  .console-view > .console-grid { grid-template-rows: 250px minmax(0, auto) !important; grid-auto-rows: min-content; }
+  .console-view > .console-grid > .ca-agent-host { grid-area: 1 / 1; min-height: 0; }
+  .console-view > .console-grid > .console-chat { grid-area: 1 / 1; height: 250px !important; }
+  .console-view > .console-grid > .console-resize,
+  .console-view > .console-grid > .console-trace,
+  .console-view > .console-grid > .console-tokens { grid-column: 1; grid-row: auto; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters { margin: 0; padding: 10px 0; gap: 4px; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters br { display: none; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters .avatar { display: none; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters > div:first-of-type { display: none; }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters .starters__title { font-size: var(--fs-lg); }
+  .console-view [data-flow="console"] .agentcol__scroll > .starters > p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }
+  /* The kit's diagram is a two-row grid; its optional pre-run note belongs beside the legend,
+     not in a third grid row that would divide the actor height by three. */
+  .console-view .console-diagram .tp-node[data-console="true"] { min-width: 134px; max-width: 156px; }
+  .console-view .console-diagram__canvas > .console-flow-legend { grid-row: 1; grid-column: 1; }
+  .console-view .console-diagram__canvas > .tp-canvas { grid-row: 1; }
+  .console-view .console-diagram__canvas > .console-empty { position: absolute; z-index: 2; right: 20px; bottom: 4px; max-width: 52%; margin: 0; padding: 3px; background: var(--console-card); font-size: var(--fs-xs); pointer-events: none; }
+  /* Keep the full shared guide reachable below the working phone screen, rather than before it. */
+  .page > .lab-context { margin: 4px 0; font-size: var(--fs-xs); line-height: 1.35; }
+  .console-view .console-intro { display: contents; }
+  .console-view .console-intro__head { order: 3; margin-top: 14px; }
+  .console-view .console-summary { order: 4; }
+  .console-view .console-journey { order: 5; }
+  .console-view .console-api-guide { order: 6; margin-bottom: 16px; }
+}

@@ -28,7 +28,7 @@ describe("verification mark in the header", () => {
     render(<App />);
     const bar = within(await screen.findByTestId("top-menu"));
     expect(await bar.findByText("Verified")).toBeInTheDocument();
-    expect(bar.getByTestId("mode-select")).toBeInTheDocument();
+    expect(bar.getByTestId("mode-seg")).toBeInTheDocument();
     expect(bar.queryByText("In progress")).toBeNull();
     expect(document.querySelectorAll(".verify")).toHaveLength(1);
     expect(bar.getByText("Verified").closest(".verify")).toHaveAttribute("title", expect.stringContaining("Every tab walked on the mock"));
@@ -43,7 +43,7 @@ describe("verification mark in the header", () => {
       stubFetch(payload);
       const { unmount } = render(<App />);
       const bar = within(await screen.findByTestId("top-menu"));
-      await bar.findByTestId("mode-select"); // the header is up, and still no badge
+      await bar.findByTestId("mode-seg"); // the header is up, and still no badge
       expect(document.querySelector(".verify")).toBeNull();
       unmount();
     }

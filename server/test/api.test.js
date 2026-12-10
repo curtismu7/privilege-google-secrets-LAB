@@ -126,6 +126,28 @@ test('run ordinals stay monotonic across the 20-record retention cap and Reset s
   });
 });
 
+test('Console run_id selects one workspace run without flattening or leaking a different workspace', async () => {
+  await withServer(async (url) => {
+    const headers = { 'x-workspace': 'select-run' };
+    for (const [path, body] of [
+      ['/api/gateway/get-billing-secret', {}],
+      ['/api/gateway/tools-list', {}],
+    ]) await fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers, origin: url }, body: JSON.stringify(body) });
+    const all = await (await fetch(`${url}/api/console-data`, { headers })).json();
+    assert.equal(all.runIds.length, 2);
+    const selected = await (await fetch(`${url}/api/console-data?run_id=${encodeURIComponent(all.runIds[0])}`, { headers })).json();
+    assert.deepEqual(selected.runIds, [all.runIds[0]]);
+    assert.equal(selected.hops.length, 4);
+    assert.equal(selected.hops.at(-1).verdict, 'skip', 'the refusal retains its skipped custodian, never the later tools/list hops');
+    assert.equal(selected.hops[1].source, 'mock');
+    assert.equal(selected.hops[1].stages[0].basis, 'checked');
+    const badWorkspace = await fetch(`${url}/api/console-data?run_id=${encodeURIComponent(all.runIds[0])}`, { headers: { 'x-workspace': 'other-run' } });
+    assert.equal(badWorkspace.status, 404);
+    const badId = await fetch(`${url}/api/console-data?run_id=one&run_id=two`, { headers });
+    assert.equal(badId.status, 400);
+  });
+});
+
 test('Console preparation does not change unrelated routes or 404 behavior for an invalid workspace header', async () => {
   await withServer(async (url) => {
     const headers = { 'x-workspace': 'bad workspace' };
